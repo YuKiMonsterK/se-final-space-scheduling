@@ -51,7 +51,7 @@ if ($isPost) {
         }
     }
     if ($action === 'delete') {
-        query('DELETE FROM courses WHERE id = ? AND (? = 1 OR user_id = ?)', [$id, (int) $isAdmin, $user['id']]);
+        query('DELETE FROM courses WHERE id = ? AND (CAST(? AS INTEGER) = 1 OR user_id = ?)', [$id, (int) $isAdmin, $user['id']]);
         go($weekUrl);
     }
     if (!in_array($action, ['move', 'update', 'create'], true)) {
@@ -94,7 +94,7 @@ if ($isPost) {
         $slot = [$roomId, $date, $end, $start, $action === 'update' ? $id : 0];
         if ($action === 'update') {
             $saved = query('UPDATE courses SET title = ?, user_id = ?, classroom_id = ?, booking_date = ?,
-                start_time = ?, end_time = ? WHERE id = ? AND (? = 1 OR user_id = ?) AND ' . ROOM_AVAILABLE,
+                start_time = ?, end_time = ? WHERE id = ? AND (CAST(? AS INTEGER) = 1 OR user_id = ?) AND ' . ROOM_AVAILABLE,
                 [...array_values($form), $id, (int) $isAdmin, $user['id'], ...$slot]);
         } else {
             $saved = query('INSERT INTO courses (title, user_id, classroom_id, booking_date, start_time, end_time)
@@ -105,7 +105,7 @@ if ($isPost) {
     }
     if ($action === 'update') { $edit = ['id' => $id] + $form; }
 } elseif ($canEdit && isset($_GET['edit'])) {
-    $edit = query('SELECT * FROM courses WHERE id = ? AND (? = 1 OR user_id = ?)',
+    $edit = query('SELECT * FROM courses WHERE id = ? AND (CAST(? AS INTEGER) = 1 OR user_id = ?)',
         [(int) $_GET['edit'], (int) $isAdmin, $user['id']])->fetch();
     if (!$edit) { abort_request(404, '找不到可編輯的課程。'); }
 }
