@@ -87,7 +87,7 @@ main { width: 100%; flex: 1; }
 
 .move-status { min-height: 1.55em; margin: 0 0 .35rem; }
 .calendar-hint { margin: .65rem 0; }
-.calendar-scroll { max-height: 34rem; overflow: auto; border: 1px solid var(--line); }
+.calendar-scroll { max-height: 34rem; overflow: auto; overflow-anchor: none; border: 1px solid var(--line); }
 .week {
     --hour-height: 72px;
     display: grid;

@@ -15,6 +15,7 @@ if (moveForm) {
     preview.setAttribute('aria-hidden', 'true');
     const draggableSelector = '.course[draggable="true"]';
     let draggedCourse = null;
+    let grabOffset = 0;
     let saving = false;
     const status = document.querySelector('#move-status');
     const days = Array.from(calendar.querySelectorAll('.calendar-day'));
@@ -65,8 +66,11 @@ if (moveForm) {
     }
 
     function targetMinute(event, day) {
-        const y = event.clientY - day.getBoundingClientRect().top;
-        return opens + Math.max(0, Math.min(closes - opens - 15, Math.floor(y / (hourHeight / 4)) * 15));
+        const y = event.clientY - day.getBoundingClientRect().top - grabOffset;
+        const slot = Math.round(y / (hourHeight / 4)) * 15;
+        const original = Number(draggedCourse.style.getPropertyValue('--start'));
+        if (slot === Math.round(original / 15) * 15) return opens + original;
+        return opens + Math.max(0, Math.min(closes - opens - 15, slot));
     }
 
     function formatTime(minute) {
@@ -78,6 +82,7 @@ if (moveForm) {
         course.addEventListener('dragstart', (event) => {
             if (saving) { event.preventDefault(); return; }
             draggedCourse = course;
+            grabOffset = event.clientY - course.getBoundingClientRect().top;
             event.dataTransfer.setData('text/plain', course.dataset.id);
             event.dataTransfer.effectAllowed = 'move';
             course.classList.add('is-dragging');
@@ -110,6 +115,8 @@ if (moveForm) {
             event.preventDefault();
             const start = targetMinute(event, day);
             if (start + Number(draggedCourse.dataset.length) > closes) return;
+            const original = opens + Number(draggedCourse.style.getPropertyValue('--start'));
+            if (start === original && day === draggedCourse.parentElement) return;
             saveMove(draggedCourse, day, start);
         });
     });
