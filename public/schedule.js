@@ -13,8 +13,9 @@ function displayCourseDetails(card) {
     const date = card.parentElement.dataset.date;
     const time = card.querySelector('.course-time').textContent;
     const name = card.querySelector('strong').textContent;
-    const peopleAndRoom = card.querySelector('.course-meta').textContent;
-    courseDetails.textContent = date + ' ' + time + ' ｜ ' + name + ' ｜ ' + peopleAndRoom;
+    const room = card.querySelector('.course-room').textContent;
+    const teacher = card.querySelector('.course-teacher').textContent;
+    courseDetails.textContent = date + ' ' + time + ' ｜ ' + name + ' ｜ ' + room + ' · ' + teacher;
 }
 
 for (const eventName of ['click', 'focusin']) {

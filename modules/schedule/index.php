@@ -242,7 +242,8 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
                             <?= ($isAdmin || ($canEdit && (int) $course['user_id'] === (int) $user['id'])) ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : ($canEdit ? 'data-locked-course' : '') ?>>
                             <small class="course-time"><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
                             <strong><?= e($course['title']) ?></strong>
-                            <small class="course-meta"><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>
+                            <small class="course-room"><?= e($course['room']) ?></small>
+                            <small class="course-teacher"><?= e($course['teacher']) ?></small>
                         </article>
                     <?php endforeach ?>
                 </div>

@@ -148,7 +148,7 @@ main { width: 100%; flex: 1; }
 }
 .course strong, .course small { display: block; }
 .course-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.course strong, .course-meta { overflow-wrap: anywhere; }
+.course strong, .course-room, .course-teacher { overflow-wrap: anywhere; }
 .course:focus-visible { outline-offset: -2px; }
 .calendar-course-details {
     min-height: 2.5rem;
