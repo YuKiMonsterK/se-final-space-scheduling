@@ -105,6 +105,14 @@ main { width: 100%; flex: 1; }
     border-width: 0 1px 1px 0;
 }
 .week-head.today { color: var(--navy); font-weight: 800; background: #dcecfb; }
+.time-axis { position: relative; }
+.closing-time {
+    position: absolute;
+    bottom: 0;
+    right: .5rem;
+    font-size: .85rem;
+    color: var(--muted);
+}
 .time-axis > div {
     height: var(--hour-height);
     padding: .15rem .5rem;

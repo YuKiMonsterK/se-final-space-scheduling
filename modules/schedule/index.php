@@ -3,6 +3,15 @@ $user = require_user();
 $isAdmin = $user['role'] === 'admin';
 $canEdit = $isAdmin || $user['role'] === 'teacher';
 $title = '志願排課';
+const SCHEDULE_OPENS = '08:00';
+const SCHEDULE_CLOSES = '22:00';
+const ROOM_AVAILABLE = 'NOT EXISTS (
+    SELECT 1 FROM courses AS occupied
+    WHERE occupied.classroom_id = ? AND occupied.booking_date = ?
+      AND occupied.start_time < ? AND occupied.end_time > ? AND occupied.id <> ?
+)';
+const ROOM_CONFLICT = '這間教室在該時段已有課程，請選其他教室或時段。';
+const SCHEDULE_HOURS_ERROR = '課程須安排在 08:00–22:00，且結束時間須晚於開始時間。';
 
 function valid_date(string $value): bool
 {
@@ -54,12 +63,17 @@ if ($isPost) {
     $end = (string) ($_POST['end_time'] ?? '');
     if ($action === 'move') {
         if (!valid_date($date) || !valid_time($start)) { abort_request(422, '日期或開始時間無效。'); }
-        $duration = strtotime($existing['end_time']) - strtotime($existing['start_time']);
-        $newStart = new DateTimeImmutable("$date $start");
-        $newEnd = $newStart->modify('+' . $duration . ' seconds');
-        if ($newEnd->format('Y-m-d') !== $date) { abort_request(422, '調整後會跨日，請選更早的時段。'); }
-        query('UPDATE courses SET booking_date = ?, start_time = ?, end_time = ? WHERE id = ?',
-            [$date, $start, $newEnd->format('H:i'), $id]);
+        $duration = time_minutes($existing['end_time']) - time_minutes($existing['start_time']);
+        $endMinute = time_minutes($start) + $duration;
+        if ($start < SCHEDULE_OPENS || $endMinute > time_minutes(SCHEDULE_CLOSES)) {
+            abort_request(422, SCHEDULE_HOURS_ERROR);
+        }
+        $end = sprintf('%02d:%02d', intdiv($endMinute, 60), $endMinute % 60);
+        $updated = query('UPDATE courses SET booking_date = ?, start_time = ?, end_time = ? WHERE id = ? AND classroom_id = ? AND start_time = ? AND end_time = ?
+            AND ' . ROOM_AVAILABLE, [$date, $start, $end, $id,
+                $existing['classroom_id'], $existing['start_time'], $existing['end_time'],
+                $existing['classroom_id'], $date, $end, $start, $id]);
+        if (!$updated->rowCount()) { abort_request(409, ROOM_CONFLICT); }
         go($weekUrl . '&saved=1');
     }
 
@@ -68,20 +82,26 @@ if ($isPost) {
     $courseTitle = trim((string) ($_POST['title'] ?? ''));
     $form = ['title' => $courseTitle, 'user_id' => $teacherId, 'classroom_id' => $roomId,
         'booking_date' => $date, 'start_time' => $start, 'end_time' => $end];
-    if (!valid_date($date) || !valid_time($start) || !valid_time($end) || $start >= $end
+    if (!valid_date($date) || !valid_time($start) || !valid_time($end)
         || $courseTitle === '' || mb_strlen($courseTitle) > 100) {
         $error = '請輸入課程名稱、有效日期，以及當天起訖時間。';
+    } elseif ($start < SCHEDULE_OPENS || $end > SCHEDULE_CLOSES || $start >= $end) {
+        $error = SCHEDULE_HOURS_ERROR;
     } elseif (!query("SELECT id FROM users WHERE id = ? AND role = 'teacher' AND status = 'approved'", [$teacherId])->fetch()
         || !query('SELECT id FROM classrooms WHERE id = ?', [$roomId])->fetch()) {
         $error = '請選擇已通過審核的老師和現有教室。';
-    } elseif ($action === 'update') {
-        query('UPDATE courses SET title = ?, user_id = ?, classroom_id = ?, booking_date = ?, start_time = ?, end_time = ?
-            WHERE id = ? AND (? = 1 OR user_id = ?)', [...array_values($form), $id, (int) $isAdmin, $user['id']]);
-        go('/?page=schedule&week=' . $date . '&saved=1');
     } else {
-        query('INSERT INTO courses (title, user_id, classroom_id, booking_date, start_time, end_time)
-            VALUES (?, ?, ?, ?, ?, ?)', array_values($form));
-        go('/?page=schedule&week=' . $date . '&saved=1');
+        $slot = [$roomId, $date, $end, $start, $action === 'update' ? $id : 0];
+        if ($action === 'update') {
+            $saved = query('UPDATE courses SET title = ?, user_id = ?, classroom_id = ?, booking_date = ?,
+                start_time = ?, end_time = ? WHERE id = ? AND (? = 1 OR user_id = ?) AND ' . ROOM_AVAILABLE,
+                [...array_values($form), $id, (int) $isAdmin, $user['id'], ...$slot]);
+        } else {
+            $saved = query('INSERT INTO courses (title, user_id, classroom_id, booking_date, start_time, end_time)
+                SELECT ?, ?, ?, ?, ?, ? WHERE ' . ROOM_AVAILABLE, [...array_values($form), ...$slot]);
+        }
+        if ($saved->rowCount()) { go('/?page=schedule&week=' . $date . '&saved=1'); }
+        $error = ROOM_CONFLICT;
     }
     if ($action === 'update') { $edit = ['id' => $id] + $form; }
 } elseif ($canEdit && isset($_GET['edit'])) {
@@ -136,8 +156,8 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
             <?php endforeach ?>
         </select></label>
         <label>日期<input name="booking_date" type="date" required value="<?= e($form['booking_date']) ?>"></label>
-        <label>開始<input name="start_time" type="time" required value="<?= e($form['start_time']) ?>"></label>
-        <label>結束<input name="end_time" type="time" required value="<?= e($form['end_time']) ?>"></label>
+        <label>開始<input name="start_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['start_time']) ?>"></label>
+        <label>結束<input name="end_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['end_time']) ?>"></label>
         <div class="actions"><button>儲存課程</button><?php if ($edit): ?><a href="<?= e($weekUrl) ?>">取消</a><?php endif ?></div>
     </form>
 </section>
@@ -153,8 +173,11 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
     <?php if (!$weekly): ?>
         <p class="notice">這一週沒有課程。<?= $canEdit ? '登記一堂課後，課程會出現在對應的日期及時間。' : '可切換其他週查看排課。' ?></p>
     <?php endif ?>
+    <?php if (array_filter($weekly, fn($course) => $course['start_time'] < SCHEDULE_OPENS || $course['end_time'] > SCHEDULE_CLOSES)): ?>
+        <p class="notice">本週有既有課程超出 08:00–22:00。完整時段可在課程清單查看。</p>
+    <?php endif ?>
     <p class="calendar-hint">
-        <?php if ($isAdmin): ?>抓住課程卡，直接拖到想安排的日期與開始時間。每 15 分鐘一格，課程長度會保留。
+        <?php if ($isAdmin): ?>抓住課程卡，直接拖到想安排的日期與開始時間。每 15 分鐘一格，課程長度會保留。排課時段為 08:00–22:00。
         <?php elseif ($canEdit): ?>週曆顯示全體課程。自己的課程可在下方「我的課程」修改，週曆拖移由管理員操作。
         <?php else: ?>目前以借用者身分瀏覽週曆。老師可以登記課程，管理員可以拖移排課。<?php endif ?>
     </p>
@@ -168,7 +191,7 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
         </form>
     <?php endif ?>
     <p id="move-status" class="move-status" role="status"></p>
-    <div class="calendar-scroll" tabindex="0" aria-label="排課週曆">
+    <div class="calendar-scroll" tabindex="0" aria-label="排課週曆" data-opens="<?= e(time_minutes(SCHEDULE_OPENS)) ?>" data-closes="<?= e(time_minutes(SCHEDULE_CLOSES)) ?>">
         <div class="week">
             <div class="week-head">時間</div>
             <?php foreach (['一', '二', '三', '四', '五', '六', '日'] as $offset => $weekday):
@@ -178,7 +201,8 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
                 </div>
             <?php endforeach ?>
             <div class="time-axis">
-                <?php for ($hour = 0; $hour < 24; $hour++): ?>
+                <span class="closing-time"><?= e(SCHEDULE_CLOSES) ?></span>
+                <?php for ($hour = time_minutes(SCHEDULE_OPENS) / 60; $hour < time_minutes(SCHEDULE_CLOSES) / 60; $hour++): ?>
                     <div><?= e(sprintf('%02d:00', $hour)) ?></div>
                 <?php endfor ?>
             </div>
@@ -187,18 +211,20 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
                 $laneEnds = [];
                 $positioned = [];
                 foreach ($byDay[$day] ?? [] as $course) {
-                    $start = time_minutes($course['start_time']);
+                    $start = max(time_minutes(SCHEDULE_OPENS), time_minutes($course['start_time']));
+                    $end = min(time_minutes(SCHEDULE_CLOSES), time_minutes($course['end_time']));
+                    if ($start >= $end) { continue; }
                     $lane = 0;
                     while (($laneEnds[$lane] ?? 0) > $start) { $lane++; }
-                    $laneEnds[$lane] = time_minutes($course['end_time']);
+                    $laneEnds[$lane] = $end;
                     $positioned[] = [$course, $start, $laneEnds[$lane] - $start, $lane];
                 }
                 $laneCount = max(1, count($laneEnds)); ?>
                 <div class="calendar-day" data-date="<?= e($day) ?>">
                     <?php foreach ($positioned as [$course, $start, $length, $lane]): ?>
-                        <article class="course" style="--start: <?= e($start) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
+                        <article class="course" style="--start: <?= e($start - time_minutes(SCHEDULE_OPENS)) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
                             title="<?= e($course['title'] . ' · ' . $course['start_time'] . '–' . $course['end_time'] . ' · ' . $course['room'] . ' · ' . $course['teacher']) ?>"
-                            <?= $isAdmin ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e($length) . '"' : '' ?>>
+                            <?= $isAdmin ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : '' ?>>
                             <small><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
                             <strong><?= e($course['title']) ?></strong>
                             <small><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>

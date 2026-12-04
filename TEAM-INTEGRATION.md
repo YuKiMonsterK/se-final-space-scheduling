@@ -26,7 +26,7 @@
 | `classrooms` | `id` 主鍵、`code` 唯一、`name`、`capacity` |
 | `courses` | `id` 主鍵、`user_id` 對應老師、`classroom_id` 對應希望的教室、`title`、`booking_date`、`start_time`、`end_time` |
 
-借用日後也用 `user_id`、`classroom_id` 引用共用主鍵。畫面用 `classrooms.code` 顯示編號。日期用 `YYYY-MM-DD`，時間用 24 小時 `HH:mm`，以台北時間和同日起訖為準。時段以開始含、結束不含計算，10:00 結束接 10:00 開始無重疊。排課暫時允許登記重疊時段，管理員由衝突清單處理。
+借用日後也用 `user_id`、`classroom_id` 引用共用主鍵。畫面用 `classrooms.code` 顯示編號。日期用 `YYYY-MM-DD`，時間用 24 小時 `HH:mm`，以台北時間和同日起訖為準。時段以開始含、結束不含計算，10:00 結束接 10:00 開始無重疊。排課限 08:00–22:00。同教室重疊時拒絕新增、修改及拖移。同老師在不同教室的重疊仍列在管理員衝突清單。
 
 ## 模組 2 草案
 

@@ -1,9 +1,11 @@
 const calendar = document.querySelector('.calendar-scroll');
 const hourHeight = document.querySelector('.time-axis > div').offsetHeight;
+const opens = Number(calendar.dataset.opens);
+const closes = Number(calendar.dataset.closes);
 const courses = Array.from(calendar.querySelectorAll('.course'));
 const firstStart = courses.length
     ? Math.min(...courses.map((course) => Number(course.style.getPropertyValue('--start'))))
-    : 9 * 60;
+    : 0;
 calendar.scrollTop = Math.max(0, Math.floor(firstStart / 60) - 1) * hourHeight;
 
 const moveForm = document.querySelector('#move-course');
@@ -27,6 +29,10 @@ if (moveForm) {
 
         try {
             const response = await fetch(moveForm.getAttribute('action'), { method: 'POST', body: data });
+            if (response.status === 409 || response.status === 422) {
+                status.textContent = await response.text();
+                return;
+            }
             if (!response.ok || !new URL(response.url).searchParams.has('saved')) {
                 throw new Error('Move failed');
             }
@@ -57,7 +63,7 @@ if (moveForm) {
 
     function targetMinute(event, day) {
         const y = event.clientY - day.getBoundingClientRect().top;
-        return Math.max(0, Math.min(1425, Math.floor(y / (hourHeight / 4)) * 15));
+        return opens + Math.max(0, Math.min(closes - opens - 15, Math.floor(y / (hourHeight / 4)) * 15));
     }
 
     function formatTime(minute) {
@@ -87,10 +93,10 @@ if (moveForm) {
             event.preventDefault();
             const start = targetMinute(event, day);
             const end = start + Number(draggedCourse.dataset.length);
-            event.dataTransfer.dropEffect = end < 1440 ? 'move' : 'none';
-            preview.style.setProperty('--start', start);
-            preview.classList.toggle('invalid', end >= 1440);
-            preview.textContent = end < 1440 ? formatTime(start) + '–' + formatTime(end) : '課程會跨日';
+            event.dataTransfer.dropEffect = end <= closes ? 'move' : 'none';
+            preview.style.setProperty('--start', start - opens);
+            preview.classList.toggle('invalid', end > closes);
+            preview.textContent = end <= closes ? formatTime(start) + '–' + formatTime(end) : '課程會超過 22:00';
             if (preview.parentElement !== day) day.append(preview);
         });
         day.addEventListener('dragleave', (event) => {
@@ -100,7 +106,7 @@ if (moveForm) {
             if (!draggedCourse) return;
             event.preventDefault();
             const start = targetMinute(event, day);
-            if (start + Number(draggedCourse.dataset.length) >= 1440) return;
+            if (start + Number(draggedCourse.dataset.length) > closes) return;
             saveMove(draggedCourse, day, start);
         });
     });
