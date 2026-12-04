@@ -26,7 +26,7 @@ if (moveForm) {
         data.set('start_time', formatTime(start));
 
         try {
-            const response = await fetch(moveForm.action, { method: 'POST', body: data });
+            const response = await fetch(moveForm.getAttribute('action'), { method: 'POST', body: data });
             if (!response.ok || !new URL(response.url).searchParams.has('saved')) {
                 throw new Error('Move failed');
             }

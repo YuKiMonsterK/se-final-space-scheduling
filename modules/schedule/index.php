@@ -209,7 +209,7 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
         </div>
     </div>
 </section>
-<script src="/schedule.js" defer></script>
+<script src="/schedule.js?v=<?= e(filemtime(__DIR__ . '/../../public/schedule.js')) ?>" defer></script>
 <?php if ($isAdmin): ?>
 <section class="panel table-wrap" id="schedule-conflicts">
     <h2>全體課程時間衝突</h2>
