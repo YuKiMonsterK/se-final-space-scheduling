@@ -33,7 +33,12 @@ if (moveForm) {
 
         try {
             const response = await fetch(moveForm.getAttribute('action'), { method: 'POST', body: data });
-            if (response.status === 409 || response.status === 422) {
+            if (response.status === 409) {
+                status.textContent = '';
+                showConflict(await response.text());
+                return;
+            }
+            if (response.status === 412 || response.status === 422) {
                 status.textContent = await response.text();
                 return;
             }
@@ -173,3 +178,25 @@ document.addEventListener('click', async (event) => {
         loadingEdit = false;
     }
 });
+
+let conflictToast;
+let conflictTimer;
+
+function showConflict(message) {
+    conflictToast?.remove();
+    window.clearTimeout(conflictTimer);
+    const toast = document.createElement('div');
+    toast.className = 'schedule-conflict-toast';
+    toast.setAttribute('role', 'alert');
+    toast.textContent = message;
+    const container = document.querySelector('#edit-course-dialog[open]') || document.body;
+    container.append(toast);
+    conflictToast = toast;
+    conflictTimer = window.setTimeout(() => toast.remove(), 3000);
+}
+
+const formConflict = document.querySelector('[data-conflict-message]');
+if (formConflict) {
+    showConflict(formConflict.textContent);
+    formConflict.hidden = true;
+}

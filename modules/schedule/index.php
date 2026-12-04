@@ -9,7 +9,7 @@ const SLOT_OVERLAP = '(classroom_id = ? OR user_id = ?) AND booking_date = ?
     AND start_time < ? AND end_time > ? AND id <> ?';
 const SLOT_AVAILABLE = 'NOT EXISTS (SELECT 1 FROM courses WHERE ' . SLOT_OVERLAP . ')';
 
-function slot_conflict_message(array $slot): string
+function slot_conflict_message(array $slot): ?string
 {
     $overlaps = query('SELECT classroom_id FROM courses WHERE ' . SLOT_OVERLAP, $slot)->fetchAll();
     foreach ($overlaps as $course) {
@@ -20,8 +20,9 @@ function slot_conflict_message(array $slot): string
     if ($overlaps) {
         return '這位老師在該時段已有課程，請選其他時段。';
     }
-    return '課程資料已變更，請重新整理後再試。';
+    return null;
 }
+const STALE_COURSE = '課程資料已變更，請重新整理後再試。';
 const SCHEDULE_HOURS_ERROR = '課程須安排在 08:00–22:00，且結束時間須晚於開始時間。';
 
 function valid_date(string $value): bool
@@ -47,6 +48,7 @@ $week = $week->modify('monday this week');
 $monday = $week->format('Y-m-d');
 $weekUrl = '/?page=schedule&week=' . $monday;
 $edit = null;
+$hasConflict = false;
 $error = '';
 if ($isPost) {
     require_user(['teacher', 'admin']);
@@ -86,7 +88,10 @@ if ($isPost) {
             AND ' . SLOT_AVAILABLE, [$date, $start, $end, $id,
                 $existing['classroom_id'], $existing['user_id'], $existing['booking_date'], $existing['start_time'], $existing['end_time'], (int) $isAdmin, $user['id'],
                 ...$slot]);
-        if (!$updated->rowCount()) { abort_request(409, slot_conflict_message($slot)); }
+        if (!$updated->rowCount()) {
+            $conflict = slot_conflict_message($slot);
+            abort_request($conflict ? 409 : 412, $conflict ?? STALE_COURSE);
+        }
         go($weekUrl . '&saved=1');
     }
 
@@ -114,7 +119,9 @@ if ($isPost) {
                 SELECT ?, ?, ?, ?, ?, ? WHERE ' . SLOT_AVAILABLE, [...array_values($form), ...$slot]);
         }
         if ($saved->rowCount()) { go('/?page=schedule&week=' . $date . '&saved=1'); }
-        $error = slot_conflict_message($slot);
+        $conflict = slot_conflict_message($slot);
+        $hasConflict = $conflict !== null;
+        $error = $conflict ?? STALE_COURSE;
     }
     if ($action === 'update') { $edit = ['id' => $id] + $form; }
 } elseif ($canEdit && isset($_GET['edit'])) {

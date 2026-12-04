@@ -314,3 +314,30 @@ main { width: 100%; flex: 1; }
 @media (prefers-reduced-motion: reduce) {
     .clock-invalid .clock-dial { animation: none; }
 }
+
+.schedule-conflict-toast {
+    position: fixed;
+    z-index: 10;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: max-content;
+    max-width: min(32rem, calc(100vw - 2rem));
+    padding: .8rem 1.15rem;
+    border: 1px solid #e19ca3;
+    border-radius: 10px;
+    background: #fff5f6;
+    color: #9d2433;
+    box-shadow: 0 8px 28px #39202b35;
+    font-weight: 700;
+    text-align: center;
+    pointer-events: none;
+    animation: clock-shake .32s ease-in-out, schedule-conflict-fade 3s linear both;
+}
+@keyframes schedule-conflict-fade {
+    0%, 32% { opacity: 1; }
+    100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .schedule-conflict-toast { animation: schedule-conflict-fade 3s linear both; }
+}

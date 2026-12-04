@@ -1,4 +1,4 @@
-    <?php if ($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif ?>
+    <?php if ($error): ?><p class="notice error" <?= $hasConflict ? 'data-conflict-message' : 'role="alert"' ?>><?= e($error) ?></p><?php endif ?>
     <form method="post" action="<?= e($weekUrl) ?>" class="fields schedule-form">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="<?= $edit ? 'update' : 'create' ?>">
