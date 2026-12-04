@@ -16,7 +16,13 @@
             <?php endforeach ?>
         </select></label>
         <label>日期<input name="booking_date" type="date" required value="<?= e($form['booking_date']) ?>"></label>
-        <label>開始<input name="start_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['start_time']) ?>"></label>
-        <label>結束<input name="end_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['end_time']) ?>"></label>
+        <div class="clock-field">
+            <label>開始<input name="start_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['start_time']) ?>"></label>
+            <button type="button" class="clock-trigger" data-open-clock="開始" aria-haspopup="dialog" aria-label="用鐘面選擇開始時間"><span aria-hidden="true"></span></button>
+        </div>
+        <div class="clock-field">
+            <label>結束<input name="end_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['end_time']) ?>"></label>
+            <button type="button" class="clock-trigger" data-open-clock="結束" aria-haspopup="dialog" aria-label="用鐘面選擇結束時間"><span aria-hidden="true"></span></button>
+        </div>
         <div class="actions"><button>儲存課程</button><?php if ($edit): ?><button type="button" class="secondary" data-close-edit>取消</button><?php endif ?></div>
     </form>

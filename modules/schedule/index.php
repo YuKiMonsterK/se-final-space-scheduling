@@ -5,12 +5,23 @@ $canEdit = $isAdmin || $user['role'] === 'teacher';
 $title = '志願排課';
 const SCHEDULE_OPENS = '08:00';
 const SCHEDULE_CLOSES = '22:00';
-const ROOM_AVAILABLE = 'NOT EXISTS (
-    SELECT 1 FROM courses AS occupied
-    WHERE occupied.classroom_id = ? AND occupied.booking_date = ?
-      AND occupied.start_time < ? AND occupied.end_time > ? AND occupied.id <> ?
-)';
-const ROOM_CONFLICT = '這間教室在該時段已有課程，請選其他教室或時段。';
+const SLOT_OVERLAP = '(classroom_id = ? OR user_id = ?) AND booking_date = ?
+    AND start_time < ? AND end_time > ? AND id <> ?';
+const SLOT_AVAILABLE = 'NOT EXISTS (SELECT 1 FROM courses WHERE ' . SLOT_OVERLAP . ')';
+
+function slot_conflict_message(array $slot): string
+{
+    $overlaps = query('SELECT classroom_id FROM courses WHERE ' . SLOT_OVERLAP, $slot)->fetchAll();
+    foreach ($overlaps as $course) {
+        if ((int) $course['classroom_id'] === (int) $slot[0]) {
+            return '這間教室在該時段已有課程，請選其他教室或時段。';
+        }
+    }
+    if ($overlaps) {
+        return '這位老師在該時段已有課程，請選其他時段。';
+    }
+    return '課程資料已變更，請重新整理後再試。';
+}
 const SCHEDULE_HOURS_ERROR = '課程須安排在 08:00–22:00，且結束時間須晚於開始時間。';
 
 function valid_date(string $value): bool
@@ -68,12 +79,14 @@ if ($isPost) {
             abort_request(422, SCHEDULE_HOURS_ERROR);
         }
         $end = sprintf('%02d:%02d', intdiv($endMinute, 60), $endMinute % 60);
-        $updated = query('UPDATE courses SET booking_date = ?, start_time = ?, end_time = ? WHERE id = ? AND classroom_id = ? AND start_time = ? AND end_time = ?
+        $slot = [$existing['classroom_id'], $existing['user_id'], $date, $end, $start, $id];
+        $updated = query('UPDATE courses SET booking_date = ?, start_time = ?, end_time = ? WHERE id = ? AND classroom_id = ? AND user_id = ? AND booking_date = ?
+            AND start_time = ? AND end_time = ?
             AND (CAST(? AS INTEGER) = 1 OR user_id = ?)
-            AND ' . ROOM_AVAILABLE, [$date, $start, $end, $id,
-                $existing['classroom_id'], $existing['start_time'], $existing['end_time'], (int) $isAdmin, $user['id'],
-                $existing['classroom_id'], $date, $end, $start, $id]);
-        if (!$updated->rowCount()) { abort_request(409, ROOM_CONFLICT); }
+            AND ' . SLOT_AVAILABLE, [$date, $start, $end, $id,
+                $existing['classroom_id'], $existing['user_id'], $existing['booking_date'], $existing['start_time'], $existing['end_time'], (int) $isAdmin, $user['id'],
+                ...$slot]);
+        if (!$updated->rowCount()) { abort_request(409, slot_conflict_message($slot)); }
         go($weekUrl . '&saved=1');
     }
 
@@ -91,17 +104,17 @@ if ($isPost) {
         || !query('SELECT id FROM classrooms WHERE id = ?', [$roomId])->fetch()) {
         $error = '請選擇已通過審核的老師和現有教室。';
     } else {
-        $slot = [$roomId, $date, $end, $start, $action === 'update' ? $id : 0];
+        $slot = [$roomId, $teacherId, $date, $end, $start, $action === 'update' ? $id : 0];
         if ($action === 'update') {
             $saved = query('UPDATE courses SET title = ?, user_id = ?, classroom_id = ?, booking_date = ?,
-                start_time = ?, end_time = ? WHERE id = ? AND (CAST(? AS INTEGER) = 1 OR user_id = ?) AND ' . ROOM_AVAILABLE,
+                start_time = ?, end_time = ? WHERE id = ? AND (CAST(? AS INTEGER) = 1 OR user_id = ?) AND ' . SLOT_AVAILABLE,
                 [...array_values($form), $id, (int) $isAdmin, $user['id'], ...$slot]);
         } else {
             $saved = query('INSERT INTO courses (title, user_id, classroom_id, booking_date, start_time, end_time)
-                SELECT ?, ?, ?, ?, ?, ? WHERE ' . ROOM_AVAILABLE, [...array_values($form), ...$slot]);
+                SELECT ?, ?, ?, ?, ?, ? WHERE ' . SLOT_AVAILABLE, [...array_values($form), ...$slot]);
         }
         if ($saved->rowCount()) { go('/?page=schedule&week=' . $date . '&saved=1'); }
-        $error = ROOM_CONFLICT;
+        $error = slot_conflict_message($slot);
     }
     if ($action === 'update') { $edit = ['id' => $id] + $form; }
 } elseif ($canEdit && isset($_GET['edit'])) {
@@ -229,6 +242,23 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
         </div>
     </div>
 </section>
+<?php if ($canEdit): ?>
+    <dialog id="schedule-clock" aria-labelledby="clock-title">
+        <h2 id="clock-title">選擇時間</h2>
+        <div class="clock-readout">
+            <button type="button" class="secondary" data-clock-stage="hour" aria-label="切換選擇小時"></button>
+            <span aria-hidden="true">:</span>
+            <button type="button" class="secondary" data-clock-stage="minute" aria-label="切換選擇分鐘"></button>
+        </div>
+        <p class="clock-instruction" role="status"></p>
+        <div class="clock-dial" role="group" aria-label="鐘面"></div>
+        <div class="actions clock-actions">
+            <button type="button" class="secondary" data-clock-cancel>取消</button>
+            <button type="button" data-clock-confirm>確定</button>
+        </div>
+    </dialog>
+    <script src="/schedule-clock.js?v=<?= e(filemtime(__DIR__ . '/../../public/schedule-clock.js')) ?>" defer></script>
+<?php endif ?>
 <script src="/schedule.js?v=<?= e(filemtime(__DIR__ . '/../../public/schedule.js')) ?>" defer></script>
 <?php if ($isAdmin): ?>
 <section class="panel table-wrap" id="schedule-conflicts">
