@@ -8,6 +8,33 @@ const firstStart = courses.length
     : 0;
 calendar.scrollTop = Math.max(0, Math.floor(firstStart / 60) - 1) * hourHeight;
 
+let lockedDrag;
+const blockedDragTimers = new WeakMap();
+
+calendar.addEventListener('pointerdown', (event) => {
+    const card = event.target.closest('[data-locked-course]');
+    if (!card || event.button !== 0) return;
+    lockedDrag = { card, x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+});
+
+window.addEventListener('pointermove', (event) => {
+    if (!lockedDrag || event.pointerId !== lockedDrag.pointerId) return;
+    if (Math.hypot(event.clientX - lockedDrag.x, event.clientY - lockedDrag.y) < 6) return;
+    const { card } = lockedDrag;
+    lockedDrag = null;
+    window.clearTimeout(blockedDragTimers.get(card));
+    card.classList.remove('blocked-drag');
+    void card.offsetWidth;
+    card.classList.add('blocked-drag');
+    blockedDragTimers.set(card, window.setTimeout(() => card.classList.remove('blocked-drag'), 1500));
+});
+
+for (const eventName of ['pointerup', 'pointercancel']) {
+    window.addEventListener(eventName, (event) => {
+        if (lockedDrag?.pointerId === event.pointerId) lockedDrag = null;
+    });
+}
+
 const moveForm = document.querySelector('#move-course');
 if (moveForm) {
     const preview = document.createElement('div');
@@ -192,7 +219,7 @@ function showConflict(message) {
     const container = document.querySelector('#edit-course-dialog[open]') || document.body;
     container.append(toast);
     conflictToast = toast;
-    conflictTimer = window.setTimeout(() => toast.remove(), 1000);
+    conflictTimer = window.setTimeout(() => toast.remove(), 1500);
 }
 
 const formConflict = document.querySelector('[data-conflict-message]');

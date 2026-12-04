@@ -238,7 +238,7 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
                     <?php foreach ($positioned as [$course, $start, $length, $lane]): ?>
                         <article class="course" style="--start: <?= e($start - time_minutes(SCHEDULE_OPENS)) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
                             title="<?= e($course['title'] . ' · ' . $course['start_time'] . '–' . $course['end_time'] . ' · ' . $course['room'] . ' · ' . $course['teacher']) ?>"
-                            <?= ($isAdmin || ($canEdit && (int) $course['user_id'] === (int) $user['id'])) ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : '' ?>>
+                            <?= ($isAdmin || ($canEdit && (int) $course['user_id'] === (int) $user['id'])) ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : ($canEdit ? 'data-locked-course' : '') ?>>
                             <small><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
                             <strong><?= e($course['title']) ?></strong>
                             <small><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>

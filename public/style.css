@@ -332,12 +332,30 @@ main { width: 100%; flex: 1; }
     font-weight: 700;
     text-align: center;
     pointer-events: none;
-    animation: clock-shake .32s ease-in-out, schedule-conflict-fade 1s linear both;
+    animation: clock-shake .32s ease-in-out, schedule-conflict-fade 1.5s linear both;
 }
 @keyframes schedule-conflict-fade {
     0%, 32% { opacity: 1; }
     100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .schedule-conflict-toast { animation: schedule-conflict-fade 1s linear both; }
+    .schedule-conflict-toast { animation: schedule-conflict-fade 1.5s linear both; }
+}
+
+.course[data-locked-course] { user-select: none; }
+.course.blocked-drag {
+    z-index: 1;
+    border-color: #bc3545;
+    outline: 2px solid #bc3545;
+    outline-offset: -2px;
+    animation: blocked-course-shake 1.5s ease-in-out both;
+}
+@keyframes blocked-course-shake {
+    6%, 19%, 32% { transform: translateX(-4px); }
+    12%, 25%, 38% { transform: translateX(4px); }
+    49%, 70% { transform: translateX(-2px); }
+    59%, 80% { transform: translateX(2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .course.blocked-drag { animation: none; }
 }
