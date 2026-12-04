@@ -197,18 +197,23 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
             </div>
             <?php for ($offset = 0; $offset < 7; $offset++):
                 $day = $week->modify("+$offset days")->format('Y-m-d');
-                $laneEnds = [];
+                $lanes = [];
                 $positioned = [];
-                foreach ($byDay[$day] ?? [] as $course) {
+                $dayCourses = $byDay[$day] ?? [];
+                // Keep overlapping cards in a stable left-to-right order when their start times cross.
+                usort($dayCourses, fn($first, $second) => $first['id'] <=> $second['id']);
+                foreach ($dayCourses as $course) {
                     $start = max(time_minutes(SCHEDULE_OPENS), time_minutes($course['start_time']));
                     $end = min(time_minutes(SCHEDULE_CLOSES), time_minutes($course['end_time']));
                     if ($start >= $end) { continue; }
                     $lane = 0;
-                    while (($laneEnds[$lane] ?? 0) > $start) { $lane++; }
-                    $laneEnds[$lane] = $end;
-                    $positioned[] = [$course, $start, $laneEnds[$lane] - $start, $lane];
+                    while (array_filter($lanes[$lane] ?? [], fn($slot) => $slot[0] < $end && $slot[1] > $start)) {
+                        $lane++;
+                    }
+                    $lanes[$lane][] = [$start, $end];
+                    $positioned[] = [$course, $start, $end - $start, $lane];
                 }
-                $laneCount = max(1, count($laneEnds)); ?>
+                $laneCount = max(1, count($lanes)); ?>
                 <div class="calendar-day" data-date="<?= e($day) ?>">
                     <?php foreach ($positioned as [$course, $start, $length, $lane]): ?>
                         <article class="course" style="--start: <?= e($start - time_minutes(SCHEDULE_OPENS)) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"

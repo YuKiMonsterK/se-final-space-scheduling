@@ -16,6 +16,7 @@ if (moveForm) {
     const draggableSelector = '.course[draggable="true"]';
     let draggedCourse = null;
     let grabOffset = 0;
+    let pressedCard = null;
     let saving = false;
     const status = document.querySelector('#move-status');
     const days = Array.from(calendar.querySelectorAll('.calendar-day'));
@@ -23,7 +24,8 @@ if (moveForm) {
     async function saveMove(course, day, start) {
         if (saving) return;
         saving = true;
-        status.textContent = '儲存中…';
+        const courseName = course.querySelector('strong').textContent;
+        status.textContent = '正在儲存「' + courseName + '」…';
         const data = new FormData(moveForm);
         data.set('id', course.dataset.id);
         data.set('booking_date', day.dataset.date);
@@ -57,7 +59,7 @@ if (moveForm) {
             calendar.scrollTop = scrollTop;
             calendar.scrollLeft = scrollLeft;
             calendar.querySelectorAll(draggableSelector).forEach(bindCourse);
-            status.textContent = '已移到 ' + day.dataset.date + ' ' + formatTime(start) + '。';
+            status.textContent = '「' + courseName + '」已移到 ' + day.dataset.date + ' ' + formatTime(start) + '。';
         } catch {
             status.textContent = '無法確認移動結果，請重新整理週曆確認。';
         } finally {
@@ -79,11 +81,15 @@ if (moveForm) {
     }
 
     function bindCourse(course) {
-        course.addEventListener('dragstart', (event) => {
-            if (saving) { event.preventDefault(); return; }
-            draggedCourse = course;
+        course.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            pressedCard = course;
             grabOffset = event.clientY - course.getBoundingClientRect().top;
-            event.dataTransfer.setData('text/plain', course.dataset.id);
+        });
+        course.addEventListener('dragstart', (event) => {
+            if (saving || pressedCard !== course) { event.preventDefault(); return; }
+            draggedCourse = course;
+            event.dataTransfer.setData('application/x-schedule-course', course.dataset.id);
             event.dataTransfer.effectAllowed = 'move';
             course.classList.add('is-dragging');
         });
@@ -91,6 +97,7 @@ if (moveForm) {
             course.classList.remove('is-dragging');
             preview.remove();
             draggedCourse = null;
+            pressedCard = null;
         });
     }
     calendar.querySelectorAll(draggableSelector).forEach(bindCourse);
@@ -104,14 +111,17 @@ if (moveForm) {
             event.dataTransfer.dropEffect = end <= closes ? 'move' : 'none';
             preview.style.setProperty('--start', start - opens);
             preview.classList.toggle('invalid', end > closes);
-            preview.textContent = end <= closes ? formatTime(start) + '–' + formatTime(end) : '課程會超過 22:00';
+            const courseName = draggedCourse.querySelector('strong').textContent;
+            preview.textContent = end <= closes
+                ? courseName + ' · ' + formatTime(start) + '–' + formatTime(end)
+                : courseName + ' · 課程會超過 22:00';
             if (preview.parentElement !== day) day.append(preview);
         });
         day.addEventListener('dragleave', (event) => {
             if (preview.parentElement === day && !day.contains(event.relatedTarget)) preview.remove();
         });
         day.addEventListener('drop', (event) => {
-            if (!draggedCourse) return;
+            if (!draggedCourse || event.dataTransfer.getData('application/x-schedule-course') !== draggedCourse.dataset.id) return;
             event.preventDefault();
             const start = targetMinute(event, day);
             if (start + Number(draggedCourse.dataset.length) > closes) return;
