@@ -1,0 +1,45 @@
+# se-final-project
+
+管院空間查詢、空間／物品預約借用、志願排課共用專案。以原生 PHP 8.3、SQLite 和原生 JavaScript 開發。資料庫是一個本機檔案，Windows 上三人可各自初始化並使用同一份 SQL。
+
+## Windows 本機啟動
+
+1. 安裝 PHP 8.3 或以上，確認 PowerShell 可以執行 `php -v`。PHP 需保留 `mbstring`，啟動腳本會嘗試從 PHP 的 `ext` 目錄載入 `pdo_sqlite`。
+2. 在專案資料夾執行以下兩行。第一行建立資料表和展示資料，第二行啟動網站。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 -Demo
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
+```
+
+3. 開啟 <http://127.0.0.1:8000/>。用 Ctrl+C 關閉。若 8000 已被占用，啟動命令尾端加 `-Port 8001`。
+
+`-Init` 只建表，`-Demo` 同步建立展示帳號和教室。重跑保留既有資料和密碼。預設位置為 `data/project.sqlite`，需要改位置時將 `config/example.php` 複製成 `config/local.php` 並修改 `database`。這兩個本機路徑都已列入 Git 忽略。
+
+## 展示帳號
+
+以下帳號都已通過審核，密碼皆為 `DemoSpace2026!`。請只使用在本機展示環境。
+
+| 身分 | 帳號 |
+| --- | --- |
+| 管理員 | admin@example.test |
+| 老師 | teacher@example.test |
+| 第二位老師 | teacher2@example.test |
+| 借用者 | borrower@example.test |
+
+### 老師 demo
+
+1. 登入老師帳號，打開「志願排課」。
+2. 選本週任一日期，登記「資料結構」、09:00–10:00、M101。儲存後在週曆和「我的課程」查看。
+3. 從「我的課程」修改課名或時間。切換到第二位老師可在週曆看到這堂課，自己的課程清單沒有這堂課的修改與刪除入口。
+4. 留著這堂課做管理員的衝突展示，最後切回老師帳號刪除。
+
+### 管理員 demo
+
+1. 可先在登出狀態註冊一個新帳號，再用管理員登入，從「帳號審核」通過或退件。使用新帳號驗證登入狀態。
+2. 到「志願排課」為第二位老師新增同一天 09:30–10:30 的 M101 課程。用「全體課程時間衝突」檢查同教室重疊。
+3. 另新增同一位老師、同一時間、不同教室的課程，查看同老師重疊。
+4. 在目標日期選放置時間，將課程卡拖到放置區。重新整理，確認日期、時間與衝突清單已更新。也可用「全體課程」的修改表單精確輸入時間，或重新指派老師。
+5. 刪除展示用課程。
+
+[組員整合規格](TEAM-INTEGRATION.md)可直接貼給組員。
