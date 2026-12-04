@@ -200,6 +200,7 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
         </form>
     <?php endif ?>
     <p id="move-status" class="move-status" role="status"></p>
+    <p id="calendar-course-details" class="calendar-course-details" aria-live="polite">點選課程卡可查看完整時間、教室與老師姓名。</p>
     <div class="calendar-scroll" tabindex="0" aria-label="排課週曆" data-opens="<?= e(time_minutes(SCHEDULE_OPENS)) ?>" data-closes="<?= e(time_minutes(SCHEDULE_CLOSES)) ?>">
         <div class="week">
             <div class="week-head">時間</div>
@@ -234,14 +235,14 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
                     $positioned[] = [$course, $start, $end - $start, $lane];
                 }
                 $laneCount = max(1, count($lanes)); ?>
-                <div class="calendar-day" data-date="<?= e($day) ?>">
+                <div class="calendar-day" data-date="<?= e($day) ?>" style="--day-lanes: <?= e($laneCount) ?>">
                     <?php foreach ($positioned as [$course, $start, $length, $lane]): ?>
-                        <article class="course" style="--start: <?= e($start - time_minutes(SCHEDULE_OPENS)) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
+                        <article class="course" tabindex="0" style="--start: <?= e($start - time_minutes(SCHEDULE_OPENS)) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
                             title="<?= e($course['title'] . ' · ' . $course['start_time'] . '–' . $course['end_time'] . ' · ' . $course['room'] . ' · ' . $course['teacher']) ?>"
                             <?= ($isAdmin || ($canEdit && (int) $course['user_id'] === (int) $user['id'])) ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : ($canEdit ? 'data-locked-course' : '') ?>>
-                            <small><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
+                            <small class="course-time"><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
                             <strong><?= e($course['title']) ?></strong>
-                            <small><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>
+                            <small class="course-meta"><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>
                         </article>
                     <?php endforeach ?>
                 </div>

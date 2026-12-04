@@ -8,7 +8,24 @@ const firstStart = courses.length
     : 0;
 calendar.scrollTop = Math.max(0, Math.floor(firstStart / 60) - 1) * hourHeight;
 
+const courseDetails = document.querySelector('#calendar-course-details');
+function displayCourseDetails(card) {
+    const date = card.parentElement.dataset.date;
+    const time = card.querySelector('.course-time').textContent;
+    const name = card.querySelector('strong').textContent;
+    const peopleAndRoom = card.querySelector('.course-meta').textContent;
+    courseDetails.textContent = date + ' ' + time + ' ｜ ' + name + ' ｜ ' + peopleAndRoom;
+}
+
+for (const eventName of ['click', 'focusin']) {
+    calendar.addEventListener(eventName, (event) => {
+        const card = event.target.closest('.course');
+        if (card) displayCourseDetails(card);
+    });
+}
+
 let lockedDrag;
+let lockedNote;
 const blockedDragTimers = new WeakMap();
 
 calendar.addEventListener('pointerdown', (event) => {
@@ -26,7 +43,24 @@ window.addEventListener('pointermove', (event) => {
     card.classList.remove('blocked-drag');
     void card.offsetWidth;
     card.classList.add('blocked-drag');
-    blockedDragTimers.set(card, window.setTimeout(() => card.classList.remove('blocked-drag'), 1500));
+    lockedNote?.remove();
+    const note = document.createElement('div');
+    note.className = 'course-lock-note';
+    note.setAttribute('role', 'status');
+    note.textContent = '不可修改其他老師的課';
+    document.body.append(note);
+    lockedNote = note;
+    const cardBounds = card.getBoundingClientRect();
+    const noteBounds = note.getBoundingClientRect();
+    const right = cardBounds.right + 6;
+    const left = right + noteBounds.width <= window.innerWidth - 6
+        ? right : cardBounds.left - noteBounds.width - 6;
+    note.style.left = Math.max(6, left) + 'px';
+    note.style.top = Math.max(6, Math.min(cardBounds.top, window.innerHeight - noteBounds.height - 6)) + 'px';
+    blockedDragTimers.set(card, window.setTimeout(() => {
+        card.classList.remove('blocked-drag');
+        note.remove();
+    }, 1500));
 });
 
 for (const eventName of ['pointerup', 'pointercancel']) {
@@ -82,7 +116,9 @@ if (moveForm) {
             const scrollTop = calendar.scrollTop;
             const scrollLeft = calendar.scrollLeft;
             days.forEach((column, index) => {
-                column.replaceChildren(...updatedDays[index].children);
+                const updatedDay = updatedDays[index];
+                column.style.setProperty('--day-lanes', updatedDay.style.getPropertyValue('--day-lanes'));
+                column.replaceChildren(...updatedDay.children);
             });
             if (updatedConflicts) {
                 document.querySelector('#schedule-conflicts')?.replaceWith(updatedConflicts);
@@ -91,6 +127,8 @@ if (moveForm) {
             calendar.scrollTop = scrollTop;
             calendar.scrollLeft = scrollLeft;
             calendar.querySelectorAll(draggableSelector).forEach(bindCourse);
+            const movedCard = calendar.querySelector('.course[data-id="' + course.dataset.id + '"]');
+            if (movedCard) displayCourseDetails(movedCard);
             status.textContent = '「' + courseName + '」已移到 ' + day.dataset.date + ' ' + formatTime(start) + '。';
         } catch {
             status.textContent = '無法確認移動結果，請重新整理週曆確認。';
