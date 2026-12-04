@@ -1,0 +1,22 @@
+    <?php if ($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif ?>
+    <form method="post" action="<?= e($weekUrl) ?>" class="fields schedule-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="<?= $edit ? 'update' : 'create' ?>">
+        <?php if ($edit): ?><input type="hidden" name="id" value="<?= e($edit['id']) ?>"><?php endif ?>
+        <label>課程<input name="title" maxlength="100" required value="<?= e($form['title']) ?>"></label>
+        <?php if ($isAdmin): ?><label>老師<select name="user_id" required><option value="">選擇老師</option>
+            <?php foreach ($teachers as $teacher): ?>
+            <option value="<?= e($teacher['id']) ?>" <?= $form['user_id'] == $teacher['id'] ? 'selected' : '' ?>>
+                <?= e($teacher['name']) ?>（<?= e($teacher['email']) ?>）</option>
+            <?php endforeach ?>
+        </select></label><?php endif ?>
+        <label>希望的教室<select name="classroom_id" required><option value="">選擇教室</option>
+            <?php foreach ($rooms as $room): ?>
+            <option value="<?= e($room['id']) ?>" <?= $form['classroom_id'] == $room['id'] ? 'selected' : '' ?>><?= e($room['code'] . ' ' . $room['name']) ?></option>
+            <?php endforeach ?>
+        </select></label>
+        <label>日期<input name="booking_date" type="date" required value="<?= e($form['booking_date']) ?>"></label>
+        <label>開始<input name="start_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['start_time']) ?>"></label>
+        <label>結束<input name="end_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['end_time']) ?>"></label>
+        <div class="actions"><button>儲存課程</button><?php if ($edit): ?><button type="button" class="secondary" data-close-edit>取消</button><?php endif ?></div>
+    </form>

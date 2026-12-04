@@ -43,7 +43,6 @@ if ($isPost) {
     $id = (int) ($_POST['id'] ?? 0);
     $existing = null;
     if (in_array($action, ['move', 'delete', 'update'], true)) {
-        if ($action === 'move') { require_user(['admin']); }
         $existing = query('SELECT * FROM courses WHERE id = ?', [$id])->fetch();
         if (!$existing) { abort_request(404, '找不到課程。'); }
         if (!$isAdmin && (int) $existing['user_id'] !== (int) $user['id']) {
@@ -70,8 +69,9 @@ if ($isPost) {
         }
         $end = sprintf('%02d:%02d', intdiv($endMinute, 60), $endMinute % 60);
         $updated = query('UPDATE courses SET booking_date = ?, start_time = ?, end_time = ? WHERE id = ? AND classroom_id = ? AND start_time = ? AND end_time = ?
+            AND (CAST(? AS INTEGER) = 1 OR user_id = ?)
             AND ' . ROOM_AVAILABLE, [$date, $start, $end, $id,
-                $existing['classroom_id'], $existing['start_time'], $existing['end_time'],
+                $existing['classroom_id'], $existing['start_time'], $existing['end_time'], (int) $isAdmin, $user['id'],
                 $existing['classroom_id'], $date, $end, $start, $id]);
         if (!$updated->rowCount()) { abort_request(409, ROOM_CONFLICT); }
         go($weekUrl . '&saved=1');
@@ -136,31 +136,20 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
 <h1>志願排課</h1>
 <?php if (isset($_GET['saved'])): ?><p class="notice" role="status">課程已儲存。</p><?php endif ?>
 <?php if ($canEdit): ?>
-<section class="panel">
-    <h2><?= $edit ? '修改課程' : '登記課程' ?></h2>
-    <?php if ($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif ?>
-    <form method="post" action="<?= e($weekUrl) ?>" class="fields schedule-form">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="<?= $edit ? 'update' : 'create' ?>">
-        <?php if ($edit): ?><input type="hidden" name="id" value="<?= e($edit['id']) ?>"><?php endif ?>
-        <label>課程<input name="title" maxlength="100" required value="<?= e($form['title']) ?>"></label>
-        <?php if ($isAdmin): ?><label>老師<select name="user_id" required><option value="">選擇老師</option>
-            <?php foreach ($teachers as $teacher): ?>
-            <option value="<?= e($teacher['id']) ?>" <?= $form['user_id'] == $teacher['id'] ? 'selected' : '' ?>>
-                <?= e($teacher['name']) ?>（<?= e($teacher['email']) ?>）</option>
-            <?php endforeach ?>
-        </select></label><?php endif ?>
-        <label>希望的教室<select name="classroom_id" required><option value="">選擇教室</option>
-            <?php foreach ($rooms as $room): ?>
-            <option value="<?= e($room['id']) ?>" <?= $form['classroom_id'] == $room['id'] ? 'selected' : '' ?>><?= e($room['code'] . ' ' . $room['name']) ?></option>
-            <?php endforeach ?>
-        </select></label>
-        <label>日期<input name="booking_date" type="date" required value="<?= e($form['booking_date']) ?>"></label>
-        <label>開始<input name="start_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['start_time']) ?>"></label>
-        <label>結束<input name="end_time" type="time" min="<?= e(SCHEDULE_OPENS) ?>" max="<?= e(SCHEDULE_CLOSES) ?>" required value="<?= e($form['end_time']) ?>"></label>
-        <div class="actions"><button>儲存課程</button><?php if ($edit): ?><a href="<?= e($weekUrl) ?>">取消</a><?php endif ?></div>
-    </form>
-</section>
+    <?php if ($edit): ?>
+        <dialog id="edit-course-dialog" aria-labelledby="edit-course-title">
+            <div class="dialog-heading">
+                <h2 id="edit-course-title">修改課程</h2>
+                <button type="button" class="secondary" data-close-edit aria-label="關閉編輯">×</button>
+            </div>
+            <?php require __DIR__ . '/form.php'; ?>
+        </dialog>
+    <?php else: ?>
+        <section class="panel">
+            <h2>登記課程</h2>
+            <?php require __DIR__ . '/form.php'; ?>
+        </section>
+    <?php endif ?>
 <?php endif ?>
 <section class="panel">
     <h2>每週排課</h2>
@@ -178,10 +167,10 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
     <?php endif ?>
     <p class="calendar-hint">
         <?php if ($isAdmin): ?>抓住課程卡，直接拖到想安排的日期與開始時間。每 15 分鐘一格，課程長度會保留。排課時段為 08:00–22:00。
-        <?php elseif ($canEdit): ?>週曆顯示全體課程。自己的課程可在下方「我的課程」修改，週曆拖移由管理員操作。
-        <?php else: ?>目前以借用者身分瀏覽週曆。老師可以登記課程，管理員可以拖移排課。<?php endif ?>
+        <?php elseif ($canEdit): ?>你可以在週曆拖曳自己的課程，或在下方「我的課程」點選修改。每 15 分鐘一格，排課時段為 08:00–22:00。
+        <?php else: ?>目前以借用者身分瀏覽週曆。老師可調整自己的課程，管理員可調整全體課程。<?php endif ?>
     </p>
-    <?php if ($isAdmin && $weekly): ?>
+    <?php if ($canEdit && $weekly): ?>
         <form id="move-course" method="post" action="<?= e($weekUrl) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="move">
@@ -224,7 +213,7 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
                     <?php foreach ($positioned as [$course, $start, $length, $lane]): ?>
                         <article class="course" style="--start: <?= e($start - time_minutes(SCHEDULE_OPENS)) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
                             title="<?= e($course['title'] . ' · ' . $course['start_time'] . '–' . $course['end_time'] . ' · ' . $course['room'] . ' · ' . $course['teacher']) ?>"
-                            <?= $isAdmin ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : '' ?>>
+                            <?= ($isAdmin || ($canEdit && (int) $course['user_id'] === (int) $user['id'])) ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e(time_minutes($course['end_time']) - time_minutes($course['start_time'])) . '"' : '' ?>>
                             <small><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
                             <strong><?= e($course['title']) ?></strong>
                             <small><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>
@@ -262,7 +251,7 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
     <td><form class="actions" method="post" action="<?= e($weekUrl) ?>" onsubmit="return confirm('確定刪除這門課程？')">
         <?= csrf_field() ?>
         <input type="hidden" name="id" value="<?= e($course['id']) ?>">
-        <a href="<?= e($weekUrl . '&edit=' . $course['id']) ?>">修改</a>
+        <a class="edit-course" href="<?= e($weekUrl . '&edit=' . $course['id']) ?>">修改</a>
         <button class="secondary" name="action" value="delete">刪除</button>
     </form></td>
 </tr><?php endforeach ?>

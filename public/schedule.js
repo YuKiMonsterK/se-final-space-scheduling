@@ -13,6 +13,7 @@ if (moveForm) {
     const preview = document.createElement('div');
     preview.className = 'move-preview';
     preview.setAttribute('aria-hidden', 'true');
+    const draggableSelector = '.course[draggable="true"]';
     let draggedCourse = null;
     let saving = false;
     const status = document.querySelector('#move-status');
@@ -40,7 +41,7 @@ if (moveForm) {
             const updatedDays = updated.querySelectorAll('.calendar-day');
             const updatedConflicts = updated.querySelector('#schedule-conflicts');
             const updatedCourses = updated.querySelector('#schedule-courses');
-            if (updatedDays.length !== days.length || !updatedConflicts || !updatedCourses) {
+            if (updatedDays.length !== days.length || !updatedCourses) {
                 throw new Error('Calendar missing from response');
             }
             const scrollTop = calendar.scrollTop;
@@ -48,11 +49,13 @@ if (moveForm) {
             days.forEach((column, index) => {
                 column.replaceChildren(...updatedDays[index].children);
             });
-            document.querySelector('#schedule-conflicts').replaceWith(updatedConflicts);
+            if (updatedConflicts) {
+                document.querySelector('#schedule-conflicts')?.replaceWith(updatedConflicts);
+            }
             document.querySelector('#schedule-courses').replaceWith(updatedCourses);
             calendar.scrollTop = scrollTop;
             calendar.scrollLeft = scrollLeft;
-            calendar.querySelectorAll('.course').forEach(bindCourse);
+            calendar.querySelectorAll(draggableSelector).forEach(bindCourse);
             status.textContent = '已移到 ' + day.dataset.date + ' ' + formatTime(start) + '。';
         } catch {
             status.textContent = '無法確認移動結果，請重新整理週曆確認。';
@@ -85,7 +88,7 @@ if (moveForm) {
             draggedCourse = null;
         });
     }
-    courses.forEach(bindCourse);
+    calendar.querySelectorAll(draggableSelector).forEach(bindCourse);
 
     days.forEach((day) => {
         day.addEventListener('dragover', (event) => {
@@ -111,3 +114,45 @@ if (moveForm) {
         });
     });
 }
+
+function showEditDialog(dialog, opener) {
+    dialog.querySelectorAll('[data-close-edit]').forEach((button) => {
+        button.addEventListener('click', () => dialog.close());
+    });
+    dialog.addEventListener('close', () => {
+        if (opener) {
+            dialog.remove();
+            opener.focus({ preventScroll: true });
+        } else {
+            const weekUrl = dialog.querySelector('form').getAttribute('action');
+            window.location.replace(weekUrl);
+        }
+    });
+    dialog.showModal();
+}
+
+const editDialog = document.querySelector('#edit-course-dialog');
+if (editDialog) showEditDialog(editDialog);
+
+let loadingEdit = false;
+document.addEventListener('click', async (event) => {
+    const link = event.target.closest('.edit-course');
+    if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (loadingEdit || document.querySelector('#edit-course-dialog[open]')) return;
+    loadingEdit = true;
+    try {
+        const response = await fetch(link.href);
+        if (!response.ok || response.redirected) throw new Error('Edit unavailable');
+        const markup = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const dialog = markup.querySelector('#edit-course-dialog');
+        if (!dialog) throw new Error('Edit form missing');
+        document.querySelector('main').append(dialog);
+        showEditDialog(dialog, link);
+    } catch {
+        window.location.assign(link.href);
+    } finally {
+        loadingEdit = false;
+    }
+});
