@@ -192,7 +192,7 @@ function showConflict(message) {
     const container = document.querySelector('#edit-course-dialog[open]') || document.body;
     container.append(toast);
     conflictToast = toast;
-    conflictTimer = window.setTimeout(() => toast.remove(), 3000);
+    conflictTimer = window.setTimeout(() => toast.remove(), 1000);
 }
 
 const formConflict = document.querySelector('[data-conflict-message]');

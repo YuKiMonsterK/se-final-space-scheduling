@@ -332,12 +332,12 @@ main { width: 100%; flex: 1; }
     font-weight: 700;
     text-align: center;
     pointer-events: none;
-    animation: clock-shake .32s ease-in-out, schedule-conflict-fade 3s linear both;
+    animation: clock-shake .32s ease-in-out, schedule-conflict-fade 1s linear both;
 }
 @keyframes schedule-conflict-fade {
     0%, 32% { opacity: 1; }
     100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .schedule-conflict-toast { animation: schedule-conflict-fade 3s linear both; }
+    .schedule-conflict-toast { animation: schedule-conflict-fade 1s linear both; }
 }
