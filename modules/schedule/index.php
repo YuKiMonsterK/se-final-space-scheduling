@@ -15,6 +15,12 @@ function valid_time(string $value): bool
     return preg_match('/\A(?:[01][0-9]|2[0-3]):[0-5][0-9]\z/', $value) === 1;
 }
 
+function time_minutes(string $time): int
+{
+    [$hour, $minute] = array_map('intval', explode(':', $time));
+    return $hour * 60 + $minute;
+}
+
 $requestedWeek = (string) ($_GET['week'] ?? '');
 $week = new DateTimeImmutable(valid_date($requestedWeek) ? $requestedWeek : 'today');
 $week = $week->modify('monday this week');
@@ -84,7 +90,7 @@ if ($isPost) {
     if (!$edit) { abort_request(404, '找不到可編輯的課程。'); }
 }
 
-$form ??= $edit ?: ['title' => '', 'user_id' => '', 'classroom_id' => '', 'booking_date' => $monday,
+$form ??= $edit ?: ['title' => '', 'user_id' => '', 'classroom_id' => '', 'booking_date' => ($monday === date('Y-m-d', strtotime('monday this week')) ? date('Y-m-d') : $monday),
     'start_time' => '09:00', 'end_time' => '10:00'];
 $rooms = $canEdit ? query('SELECT id, code, name FROM classrooms ORDER BY code')->fetchAll() : [];
 $teachers = $isAdmin ? query("SELECT id, name, email FROM users WHERE role = 'teacher' AND status = 'approved' ORDER BY id")->fetchAll() : [];
@@ -144,37 +150,68 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
         <a href="/?page=schedule&amp;week=<?= e($week->modify('+7 days')->format('Y-m-d')) ?>">下週 →</a>
         <a href="/?page=schedule">本週</a>
     </p>
-    <?php if ($isAdmin): ?><p>先在目標日期選擇開始時間，再將課程拖到該日的放置區。課程長度會保留。</p><?php endif ?>
-    <div class="week">
-    <?php foreach (['一', '二', '三', '四', '五', '六', '日'] as $offset => $weekday):
-        $day = $week->modify("+$offset days")->format('Y-m-d'); ?>
-        <section class="day">
-            <strong><?= e(substr($day, 5)) ?>（<?= e($weekday) ?>）</strong>
-            <?php foreach ($byDay[$day] ?? [] as $course): ?>
-            <article class="course" <?= $isAdmin ? 'draggable="true" data-id="' . e($course['id']) . '"' : '' ?>>
-                <small><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
-                <strong><?= e($course['title']) ?></strong>
-                <small><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>
-            </article>
+    <?php if (!$weekly): ?>
+        <p class="notice">這一週沒有課程。<?= $canEdit ? '登記一堂課後，課程會出現在對應的日期及時間。' : '可切換其他週查看排課。' ?></p>
+    <?php endif ?>
+    <p class="calendar-hint">
+        <?php if ($isAdmin): ?>抓住課程卡，直接拖到想安排的日期與開始時間。每 15 分鐘一格，課程長度會保留。
+        <?php elseif ($canEdit): ?>週曆顯示全體課程。自己的課程可在下方「我的課程」修改，週曆拖移由管理員操作。
+        <?php else: ?>目前以借用者身分瀏覽週曆。老師可以登記課程，管理員可以拖移排課。<?php endif ?>
+    </p>
+    <?php if ($isAdmin && $weekly): ?>
+        <form id="move-course" method="post" action="<?= e($weekUrl) ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="move">
+            <input type="hidden" name="id">
+            <input type="hidden" name="booking_date">
+            <input type="hidden" name="start_time">
+        </form>
+    <?php endif ?>
+    <p id="move-status" class="move-status" role="status"></p>
+    <div class="calendar-scroll" tabindex="0" aria-label="排課週曆">
+        <div class="week">
+            <div class="week-head">時間</div>
+            <?php foreach (['一', '二', '三', '四', '五', '六', '日'] as $offset => $weekday):
+                $day = $week->modify("+$offset days")->format('Y-m-d'); ?>
+                <div class="week-head<?= $day === date('Y-m-d') ? ' today' : '' ?>">
+                    <?= e(substr($day, 5)) ?>（<?= e($weekday) ?>）
+                </div>
             <?php endforeach ?>
-            <?php if ($isAdmin): ?><form method="post" action="<?= e($weekUrl) ?>" class="drop">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="move">
-                <input type="hidden" name="id" value="">
-                <input type="hidden" name="booking_date" value="<?= e($day) ?>">
-                <label>放置時間<select name="start_time">
-                    <?php for ($minute = 0; $minute < 1440; $minute += 15):
-                        $time = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60); ?>
-                        <option <?= $time === '09:00' ? 'selected' : '' ?>><?= e($time) ?></option>
-                    <?php endfor ?>
-                </select></label>
-            </form><?php endif ?>
-        </section>
-    <?php endforeach ?>
+            <div class="time-axis">
+                <?php for ($hour = 0; $hour < 24; $hour++): ?>
+                    <div><?= e(sprintf('%02d:00', $hour)) ?></div>
+                <?php endfor ?>
+            </div>
+            <?php for ($offset = 0; $offset < 7; $offset++):
+                $day = $week->modify("+$offset days")->format('Y-m-d');
+                $laneEnds = [];
+                $positioned = [];
+                foreach ($byDay[$day] ?? [] as $course) {
+                    $start = time_minutes($course['start_time']);
+                    $lane = 0;
+                    while (($laneEnds[$lane] ?? 0) > $start) { $lane++; }
+                    $laneEnds[$lane] = time_minutes($course['end_time']);
+                    $positioned[] = [$course, $start, $laneEnds[$lane] - $start, $lane];
+                }
+                $laneCount = max(1, count($laneEnds)); ?>
+                <div class="calendar-day" data-date="<?= e($day) ?>">
+                    <?php foreach ($positioned as [$course, $start, $length, $lane]): ?>
+                        <article class="course" style="--start: <?= e($start) ?>; --length: <?= e($length) ?>; --lane: <?= e($lane) ?>; --lanes: <?= e($laneCount) ?>"
+                            title="<?= e($course['title'] . ' · ' . $course['start_time'] . '–' . $course['end_time'] . ' · ' . $course['room'] . ' · ' . $course['teacher']) ?>"
+                            <?= $isAdmin ? 'draggable="true" data-id="' . e($course['id']) . '" data-length="' . e($length) . '"' : '' ?>>
+                            <small><?= e($course['start_time'] . '–' . $course['end_time']) ?></small>
+                            <strong><?= e($course['title']) ?></strong>
+                            <small><?= e($course['room'] . ' · ' . $course['teacher']) ?></small>
+                        </article>
+                    <?php endforeach ?>
+                </div>
+            <?php endfor ?>
+        </div>
     </div>
 </section>
+<script src="/schedule.js" defer></script>
 <?php if ($isAdmin): ?>
-<section class="panel table-wrap">
+<section class="panel table-wrap" id="schedule-conflicts">
     <h2>全體課程時間衝突</h2>
     <?php if (!$conflicts): ?><p>目前沒有教室或老師的時段重疊。</p><?php else: ?>
     <table><thead><tr><th>重疊時段</th><th>課程</th><th>原因</th></tr></thead><tbody>
@@ -188,10 +225,9 @@ $conflicts = $isAdmin ? query('SELECT a.title AS first_course, b.title AS second
     </tr><?php endforeach ?>
     </tbody></table><?php endif ?>
 </section>
-<script src="/schedule.js" defer></script>
 <?php endif ?>
 <?php if ($canEdit): ?>
-<section class="panel table-wrap">
+<section class="panel table-wrap" id="schedule-courses">
 <h2><?= $isAdmin ? '全體課程' : '我的課程' ?></h2>
 <table><thead><tr><th>課程</th><th>日期與時間</th><th>教室</th><th>老師</th><th>操作</th></tr></thead><tbody>
 <?php foreach ($ownCourses as $course): ?><tr>
