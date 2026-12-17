@@ -21,6 +21,9 @@ $db->exec(file_get_contents(__DIR__ . '/spaces.sql'));
 $db->exec('PRAGMA foreign_keys = ON');
 
 $db->beginTransaction();
+if (!in_array('rejection_reason', array_column(query('PRAGMA table_info(users)')->fetchAll(), 'name'), true)) {
+    $db->exec('ALTER TABLE users ADD COLUMN rejection_reason TEXT');
+}
 $courseColumns = array_column(query('PRAGMA table_info(courses)')->fetchAll(), 'name');
 if (!in_array('series_override', $courseColumns, true)) {
     $db->exec('ALTER TABLE courses ADD COLUMN series_override INTEGER NOT NULL DEFAULT 0');
