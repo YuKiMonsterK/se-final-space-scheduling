@@ -7,7 +7,21 @@ const SCHEDULE_OPENS = '08:00';
 const SCHEDULE_CLOSES = '22:00';
 const SLOT_OVERLAP = '(classroom_id = ? OR user_id = ?) AND booking_date = ?
     AND start_time < ? AND end_time > ? AND id <> ?';
-const SLOT_AVAILABLE = 'NOT EXISTS (SELECT 1 FROM courses WHERE ' . SLOT_OVERLAP . ')';
+const RESERVATION_OVERLAP = "classroom_id = ? AND booking_date = ?
+    AND status IN ('Pending', 'Approved') AND start_time < ? AND end_time > ?";
+const SLOT_AVAILABLE = 'NOT EXISTS (SELECT 1 FROM courses WHERE ' . SLOT_OVERLAP . ')
+    AND NOT EXISTS (SELECT 1 FROM reservations WHERE ' . RESERVATION_OVERLAP . ')';
+
+function reservation_slot(array $slot): array
+{
+    [$roomId, , $date, $end, $start] = $slot;
+    return [$roomId, $date, $end, $start];
+}
+
+function availability_params(array $slot): array
+{
+    return [...$slot, ...reservation_slot($slot)];
+}
 
 function slot_conflict_message(array $slot): ?string
 {
@@ -19,6 +33,9 @@ function slot_conflict_message(array $slot): ?string
     }
     if ($overlaps) {
         return '這位老師在該時段已有課程，請選其他時段。';
+    }
+    if (query('SELECT 1 FROM reservations WHERE ' . RESERVATION_OVERLAP, reservation_slot($slot))->fetchColumn()) {
+        return '這間教室在該時段已有待審核或已核准的預約，請選其他教室或時段。';
     }
     return null;
 }
@@ -52,7 +69,7 @@ function create_course_dates(array $form, array $dates): array
             $form['booking_date'] = $date;
             $slot = [$form['classroom_id'], $form['user_id'], $date, $form['end_time'], $form['start_time'], 0];
             $saved = query('INSERT INTO courses (title, user_id, classroom_id, booking_date, start_time, end_time)
-                SELECT ?, ?, ?, ?, ?, ? WHERE ' . SLOT_AVAILABLE, [...array_values($form), ...$slot]);
+                SELECT ?, ?, ?, ?, ?, ? WHERE ' . SLOT_AVAILABLE, [...array_values($form), ...availability_params($slot)]);
             if (!$saved->rowCount()) {
                 $conflicts[$date] = slot_conflict_message($slot) ?? STALE_COURSE;
             }
@@ -99,7 +116,7 @@ function update_course_series(array $form, array $original, bool $isAdmin, int $
             $slot = [$form['classroom_id'], $form['user_id'], $date, $form['end_time'], $form['start_time'], $id];
             $saved = query('UPDATE courses SET title = ?, user_id = ?, classroom_id = ?, start_time = ?, end_time = ?
                 WHERE id = ? AND ' . SLOT_AVAILABLE, [$form['title'], $form['user_id'], $form['classroom_id'],
-                    $form['start_time'], $form['end_time'], $id, ...$slot]);
+                    $form['start_time'], $form['end_time'], $id, ...availability_params($slot)]);
             if (!$saved->rowCount()) {
                 $errors[] = $date . '：' . (slot_conflict_message($slot) ?? STALE_COURSE);
             }
@@ -167,7 +184,7 @@ if ($isPost) {
             AND (CAST(? AS INTEGER) = 1 OR user_id = ?)
             AND ' . SLOT_AVAILABLE, [$date, $start, $end, $id,
                 $existing['classroom_id'], $existing['user_id'], $existing['booking_date'], $existing['start_time'], $existing['end_time'], (int) $isAdmin, $user['id'],
-                ...$slot]);
+                ...availability_params($slot)]);
         if (!$updated->rowCount()) {
             $conflict = slot_conflict_message($slot);
             abort_request($conflict ? 409 : 412, $conflict ?? STALE_COURSE);
@@ -206,7 +223,7 @@ if ($isPost) {
         $saved = query('UPDATE courses SET title = ?, user_id = ?, classroom_id = ?, booking_date = ?,
             start_time = ?, end_time = ?, series_override = ?
             WHERE id = ? AND (CAST(? AS INTEGER) = 1 OR user_id = ?) AND ' . SLOT_AVAILABLE,
-            [...array_values($form), (int) ($sameCourse && $adjusted), $id, (int) $isAdmin, $user['id'], ...$slot]);
+            [...array_values($form), (int) ($sameCourse && $adjusted), $id, (int) $isAdmin, $user['id'], ...availability_params($slot)]);
         if ($saved->rowCount()) { go('/?page=schedule&week=' . $date . '&saved=1'); }
         $conflict = slot_conflict_message($slot);
         $hasConflict = $conflict !== null;
