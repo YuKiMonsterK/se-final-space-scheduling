@@ -196,7 +196,8 @@ $roomUrl = borrow_url('admin_reservations', ['status' => 'Approved']);
                         <?= csrf_field() ?>
                         <input type="hidden" name="source" value="dashboard">
                         <input type="hidden" name="id" value="<?= e($account['id']) ?>">
-                        <button type="submit" name="decision" value="approved">通過</button>
+                        <input name="reason" placeholder="退件理由（退件必填）" aria-label="退件理由" maxlength="300" required pattern=".*\S.*">
+                        <button type="submit" name="decision" value="approved" formnovalidate>通過</button>
                         <button type="submit" class="secondary" name="decision" value="rejected">退件</button>
                     </form>
                 </li>
